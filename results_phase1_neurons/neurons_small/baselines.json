@@ -1,0 +1,18 @@
+{
+ "dataset": "neurons",
+ "regime": "small",
+ "mode": "baselines",
+ "windows": {
+  "train": 100,
+  "val": 565,
+  "test": 1133
+ },
+ "train_recordings": [
+  552410386,
+  560809202,
+  575970700,
+  645086975
+ ],
+ "persist_crps": 0.6472098231315613,
+ "mean_crps": 0.5137612223625183
+}

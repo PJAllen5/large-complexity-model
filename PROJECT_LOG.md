@@ -2377,3 +2377,93 @@ The full-data regime is reported without a verdict.
 **Estimated cost:** the fetch takes roughly 15 GB of downloads, deleted as it
 goes. Fine-tuning is roughly 30–60 min on an A30: more windows than flu, but
 patience should stop runs early. Free.
+
+### 2026-11-29: Neurons result: FAIL (pretraining doesn't help enough), but every model is calibrated
+
+**Data fetch** (ORCA login node, 2026-11-22): 53 recordings downloaded; 45 kept
+(30 train / 5 val / 10 test, as designed); **8 skipped** for having 7–11
+neurons. None were missing from the bucket. The chosen ids are in
+[results_phase1_neurons/neurons_summary.json](results_phase1_neurons/neurons_summary.json)
+(ids only; the data stays on ORCA).
+- This was the first real check that extraction works on recordings with 12+
+  neurons (the laptop only had a 1-neuron file).
+
+**Sanity check before training** (login node):
+- 28,863–29,755 steps per recording (sessions about 64 min, not the 69 of
+  the sample);
+- all values finite;
+- median ΔF/F 0.001–0.002, top 1% 0.38–0.62. That's lower than the sample's
+  2.9: averaging 4 frames smooths the flashes, and randomly picked neurons
+  are mostly quiet;
+- windows: small 100, train 54,144, val 565, test 1,133.
+
+**Run:** job 274583 (`orca/phase1.sbatch`, 8.5M, both regimes, 3 seeds; sims,
+tycho dense, simtycho). COMPLETED in 1 h 14 min on an A30. Free. Results:
+[results_phase1_neurons/](results_phase1_neurons/), report
+[results_phase1_neurons/neurons_PHASE1.md](results_phase1_neurons/neurons_PHASE1.md).
+
+**Small-data regime** (test CRPS, mean ± sd over 3 seeds; scratch
+0.356 ± 0.000; persistence 0.647; history mean 0.514)
+
+| Pretraining | Fine-tuned | Ratio | Coverage | No fine-tuning: CRPS (seeds) / coverage | Best fine-tune step |
+|---|---|---|---|---|---|
+| sims | 0.350 ± 0.001 | 0.985 | 0.82 | 0.460 (0.412–0.514) / 0.93–0.96 | 125–175 |
+| simtycho | 0.349 ± 0.001 | 0.982 | 0.81 | 0.408 (0.391–0.419) / 0.70–0.82 | 125–150 |
+| tycho | 0.353 ± 0.002 | 0.992 | 0.81 | **0.382** (0.374–0.394) / 0.86–0.91 | 150–225 |
+
+**Full-data regime** (no verdict): scratch 0.334; every fine-tuned variant
+0.335 (ratio 1.002–1.004); coverage 0.85 for all. **Every full-data run hit the
+5,000-step budget** (best at step 4,500–5,000), so these numbers are capped by
+the budget, not converged.
+
+**Pre-registered verdict: FAIL for all three, on "pretraining helps" only.**
+- **Pass for all:** beats persistence, beats the history mean, calibrated
+  (0.81–0.82). The first Phase 1 dataset where models pass calibration.
+- **Pretraining helps (≤ 0.90):** no. Ratios 0.982–0.992.
+- **tycho vs sims:** NO (0.353 vs 0.350). **simtycho vs sims:** yes
+  (0.349 vs 0.350), by 0.001, within the noise.
+
+**Findings**
+- **The 10% bar was out of reach here, and that was knowable in advance.**
+  - Training from scratch on all 54,144 windows gives 0.334, only 6% better
+    than on 100 windows. Passing needed ≤ 0.320, better than 540× more
+    neuron data gives.
+  - The small regime isn't data-starved for this task, so pretraining had
+    little room to show an advantage.
+  - I didn't check this headroom (small vs full from scratch) before fixing
+    the bar. Flu had less room too: full-data scratch was 9.5% better than
+    small, yet Tycho pretraining still beat full-data scratch.
+  - **Gap closed** (an observation, not a pre-registered measure): the share
+    of the small-to-full scratch gap that fine-tuning closes. Neurons: sims
+    25%, simtycho 29%, tycho 14%. Flu (from the 2026-11-22 runs): sims 46%,
+    tycho 175% (beyond full-data scratch).
+- **Before any neuron training, epidemic data gives the best start.**
+  - With no fine-tuning, tycho scores 0.382, 7% worse than a model trained
+    on neuron data, and well ahead of the history mean (0.514).
+  - The simulators, which include FitzHugh–Nagumo model neurons, start
+    worst (0.460) and vary most by seed.
+  - So something carries over from disease counts to neural activity.
+    Untested guess: both are positive signals with a fast rise and a slower
+    decay.
+- **The head start disappears with 100 windows of fine-tuning.** Every model
+  lands at about 0.35, the same as scratch.
+- **Before fine-tuning, the sims model is the best calibrated**
+  (0.93–0.96). After fine-tuning, all are 0.81–0.82.
+- **Seeds agree almost perfectly** (sd ≤ 0.002). 1,133 test windows average
+  out run-to-run noise.
+
+**Where Phase 1 stands** (after flu and neurons):
+- Fine-tuning gains come only from closely related real data (Tycho on flu).
+- Cross-field transfer shows up only before fine-tuning (Tycho on neurons).
+- The simulators have been the weakest source on both datasets.
+
+**Open questions, to settle before baboons** (discussed with PJ; no decision
+yet):
+1. **A bar that can pass:** for example, measure pretraining against the
+   headroom (share of the small-to-full gap closed) instead of a fixed 10%.
+   Check the headroom first.
+2. **What the simulators are for:** make them more realistic, replace them
+   with diverse real data, or keep them only as a cheap starting point.
+3. **Where pretraining pays off:** a learning curve over 0, 10, 25 and 100
+   training windows, to find where the head start disappears.
+4. **Flu calibration:** gentler fine-tuning is still untried.
